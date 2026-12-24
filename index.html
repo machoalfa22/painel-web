@@ -1,46 +1,151 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://arb1.arbitrum.io; form-action 'none'; base-uri 'none'">
-<style>:root{color-scheme:light dark}body{font:16px/1.45 system-ui,sans-serif;max-width:460px;margin:auto;padding:18px}h1{font-size:21px}
-button{font:inherit;font-weight:600;padding:12px;width:100%;border:0;border-radius:10px;background:#0f6b4f;color:#fff;cursor:pointer}
-.c{border:1px solid #8886;border-radius:12px;padding:12px;margin:10px 0}.k{font-size:24px;font-weight:700}small{opacity:.7}.a{color:#d0453a}input{font:inherit;width:80px}#end{width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px}a{color:inherit}</style></head><body>
-<h1>Painel</h1>
-<p><small>Somente leitura. Cole só o endereço público (começa com 0x, 42 caracteres). Nunca digite a frase de recuperação nem a chave privada.</small></p>
-<input id="end" placeholder="Endereço 0x…" autocomplete="off" spellcheck="false">
-<button id="btn">Consultar</button>
-<p><a href="#" id="esquecer"><small>Esquecer o endereço neste aparelho</small></a></p>
-<p id="msg"></p><div id="out"></div>
-<button id="copiar" hidden>Copiar para o Meu Dinheiro</button>
-<p>Dólar (R$): <input id="cambio" inputmode="decimal" value="5,68"></p>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://arb1.arbitrum.io https://api.coingecko.com; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--tx:#17211d;--mu:#5f6d66;--ln:#dde3e0;--ac:#0f6b4f;--acx:#fff;--bad:#b3362b;--good:#137a4b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101513;--card:#19211e;--tx:#e8eeeb;--mu:#9aaba3;--ln:#2b3732;--ac:#46b98f;--acx:#06231a;--bad:#f08a7f;--good:#62cf9a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101513;--card:#19211e;--tx:#e8eeeb;--mu:#9aaba3;--ln:#2b3732;--ac:#46b98f;--acx:#06231a;--bad:#f08a7f;--good:#62cf9a;color-scheme:dark}
+:root[data-theme=light]{--bg:#f4f6f5;--card:#fff;--tx:#17211d;--mu:#5f6d66;--ln:#dde3e0;--ac:#0f6b4f;--acx:#fff;--bad:#b3362b;--good:#137a4b;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:14px}h1{font-size:20px;margin:4px 0}h2{font-size:16px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+nav{display:flex;gap:6px;overflow-x:auto;margin:12px 0}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px 10px;min-width:0}
+button{cursor:pointer;white-space:nowrap}nav button{flex:0 0 auto}button.on,button.p{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:12px}
+.g{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}.g .card{margin:0}
+.k{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}.mu{color:var(--mu);font-size:13px}.bad{color:var(--bad)}.good{color:var(--good)}
+.f{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end}label{display:flex;flex-direction:column;font-size:13px;color:var(--mu);gap:3px}label>*{color:var(--tx)}
+.sc{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:6px;border-bottom:1px solid var(--ln);text-align:left}.n{text-align:right;white-space:nowrap}
+td input,td select{width:100%;border-color:transparent;background:transparent;padding:4px}td input:hover,td input:focus{border-color:var(--ln)}
+.bar{height:8px;background:var(--ac);border-radius:4px;min-width:2px}summary{cursor:pointer;font-weight:600}
+</style></head><body><main>
+<div class="top"><h1>Painel</h1><div><button id="prev" aria-label="Mês anterior">‹</button> <input type="month" id="mes"> <button id="next" aria-label="Próximo mês">›</button></div></div>
+<nav id="nav"></nav><div id="msg" class="mu">Carregando seus dados…</div><div id="view"></div>
+<div class="card" style="margin-top:12px"><h2>Seus dados neste aparelho</h2><div class="mu">Ficam só neste navegador. Guarde um backup de vez em quando.</div><p><button id="baixar">Baixar backup</button></p><label>Importar backup (substitui os dados)<input type="file" id="importar" accept=".json,application/json"></label></div></main>
 <script>
-const POOL='0x794a61358D6845594F94dc1DB02A252b5b4814aD',AWBTC='0x078f358208685046a11C85e8ad32895DED33A249';
-const $=id=>document.getElementById(id);let conta=null,dados=null,ocupado=false,timer=null;
-async function req(method,params){const r=await fetch('https://arb1.arbitrum.io/rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)});const j=await r.json();if(!r.ok||j.error)throw new Error('rpc');return j.result}
-const arg=a=>a.slice(2).toLowerCase().padStart(64,'0');
-const call=(to,data)=>req('eth_call',[{to,data},'latest']);
-const palavra=(hex,i)=>BigInt('0x'+hex.slice(2+i*64,66+i*64));
-const br=(v,c)=>v.toLocaleString('pt-BR',{style:'currency',currency:c});
-const n2=(v,d=2)=>v.toLocaleString('pt-BR',{maximumFractionDigits:d});
-function msg(t,alerta){$('msg').textContent=t;$('msg').className=alerta?'a':''}
-function card(t,v,s,alerta){const d=document.createElement('div');d.className='c';for(const[tag,x,cl]of[['small',t],['div',v,'k'+(alerta?' a':'')],['small',s||'']]){const e=document.createElement(tag);if(tag==='small')e.style.display='block';if(cl)e.className=cl;e.textContent=x;d.append(e)}return d}
-function mostra(){$('copiar').hidden=!dados;if(!dados)return;const{col,div,hf,qtd}=dados,cb=Number($('cambio').value.replace(',','.'))||0,preco=qtd>0?col/qtd:0,risco=hf!=null&&hf<1.3;
-$('out').replaceChildren(
-card('Fator de saúde (Health factor)',hf==null?'Sem dívida':n2(hf),hf==null?'':'Abaixo de 1 pode haver liquidação.',risco),
-card('Garantia',br(col,'USD'),br(col*cb,'BRL')+' · '+n2(qtd,8)+' WBTC'),
-card('Dívida',br(div,'USD'),br(div*cb,'BRL')),
-...(hf>0&&preco>0?[card('Preço estimado de liquidação do BTC',br(preco/hf,'USD'),hf>1?'Queda de '+n2((1-1/hf)*100,1)+'% sobre '+br(preco,'USD')+'. Estimativa que considera só o WBTC como garantia.':'A posição já pode ser liquidada.',risco)]:[]))}
-async function ler(){if(!conta||ocupado)return;ocupado=true;const c=conta;
-try{const[r,b]=await Promise.all([call(POOL,'0xbf92857c'+arg(c)),call(AWBTC,'0x70a08231'+arg(c))]);
-if(c!==conta)return;const col=Number(palavra(r,0))/1e8,div=Number(palavra(r,1))/1e8,h=palavra(r,5);
-dados={col,div,hf:div>0?Number(h/10n**14n)/1e4:null,qtd:Number(palavra(b,0))/1e8};mostra();
-msg('Conta '+c.slice(0,6)+'…'+c.slice(-4)+' · atualizado às '+new Date().toLocaleTimeString('pt-BR'))}
-catch(e){msg('Não consegui atualizar. Os valores abaixo, se houver, são da última leitura.',true)}
-finally{ocupado=false;if(c!==conta)ler()}}
-function limpa(){dados=null;$('copiar').hidden=true;$('out').replaceChildren()}
-function consultar(){const a=$('end').value.trim();if(!/^0x[0-9a-fA-F]{40}$/.test(a))return msg('Endereço inválido. Use o endereço público: 0x seguido de 40 caracteres.',true);
-if(a!==conta)limpa();conta=a;try{localStorage.setItem('end',a)}catch(e){}msg('Consultando…');ler()}
-$('copiar').onclick=async()=>{if(!dados)return;const t=JSON.stringify({mc:1,wbtc:dados.qtd,garantiaUsd:dados.col,dividaUsd:dados.div,fatorSaude:dados.hf});try{await navigator.clipboard.writeText(t);msg('Copiado. Cole na aba Bitcoin do Meu Dinheiro.')}catch(e){prompt('Copie o texto abaixo:',t)}};
-$('btn').onclick=consultar;$('cambio').oninput=mostra;
-$('esquecer').onclick=e=>{e.preventDefault();conta=null;limpa();$('end').value='';try{localStorage.removeItem('end')}catch(x){}msg('Endereço apagado.')};
-setInterval(()=>{if(!document.hidden)ler()},30000);
-try{const s=localStorage.getItem('end');if(s){$('end').value=s;consultar()}}catch(e){}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=v=>(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{s=String(s).trim();if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=Number(s);return isFinite(n)?n:0};
+const dec=v=>v==null?'':String(v).replace('.',',');
+const idx=m=>{const[a,b]=m.split('-').map(Number);return a*12+b-1};
+const ym=i=>Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0');
+const nome=m=>new Date(m+'-15').toLocaleDateString('pt-BR',{month:'short',year:'2-digit'});
+const uid=()=>'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+let PESSOAS=['Eu'],EU='Eu';
+const TABS={painel:'Painel',cartoes:'Cartões',orc:'Receitas e contas',btc:'Bitcoin',inv:'Reserva'};
+let D={},tab='painel',mes='2026-12',filtro='',db=null,fila=Promise.resolve();
+const sum=a=>a.reduce((s,x)=>s+(x||0),0);
+const cartoes=()=>Object.entries(D).filter(([k,d])=>d.tipo==='cartao').sort((a,b)=>a[1].nome.localeCompare(b[1].nome));
+function itens(m){const o=[];for(const[cid,c]of cartoes())for(const[id,i]of Object.entries(c.itens)){const k=idx(m)-idx(i.m);if(k<0)continue;if(i.fixo){if(i.fim&&m>i.fim)continue}else if(k>i.r)continue;o.push({...i,cid,id,cartao:c.nome,rest:i.fixo?null:i.r-k})}return o}
+const orc=m=>D.orc?.meses?.[m]||{rec:{},desp:{}};
+function resumo(m){const it=itens(m),o=orc(m),rec=sum(Object.values(o.rec).map(x=>x.v)),desp=sum(Object.values(o.desp).map(x=>x.v)),meu=sum(it.filter(i=>i.p===EU).map(i=>i.v)),cartao=o.cartao??meu;return{it,o,rec,desp,meu,cartao,saldo:rec-desp-cartao,total:sum(it.map(i=>i.v))}}
+function salvar(id){const copia=JSON.parse(JSON.stringify(D[id]));render();if(!db)return;$('#msg').textContent='Salvando…';fila=fila.then(()=>db.doc('fin/'+id).set(copia)).then(()=>$('#msg').textContent='Salvo',()=>$('#msg').textContent='Não consegui salvar. Confira a internet e refaça a última alteração.')}
+function mesOrc(){D.orc??={tipo:'orc',meses:{}};return D.orc.meses[mes]??={rec:{},desp:{}}}
+const kpi=(t,v,c='',s='')=>`<div class="card"><div class="mu">${t}</div><div class="k ${c}">${v}</div><div class="mu">${s}</div></div>`;
+const barras=rows=>{const mx=Math.max(1,...rows.map(r=>r[1]));return`<table>${rows.map(([n,v])=>`<tr><td style="white-space:nowrap">${esc(n)}</td><td style="width:100%"><div class="bar" style="width:${Math.max(0,v/mx*100)}%"></div></td><td class="n">${R(v)}</td></tr>`).join('')}</table>`};
+const V={
+painel(){const r=resumo(mes),temOrc=Object.keys(r.o.rec).length,outros=r.total-r.meu;
+const juros=r.it.filter(i=>/juros|multa|iof/i.test(i.d));
+const acaba=r.it.filter(i=>i.rest===0&&i.r>0),prox=[...Array(12)].map((_,k)=>{const m=ym(idx(mes)+k);return[nome(m),sum(itens(m).filter(i=>!filtro||i.p===filtro).map(i=>i.v))]});
+const dicas=[];const seg=sum(itens(ym(idx(mes)+1)).map(i=>i.v));if(r.total-seg>0)dicas.push(`No mês que vem, as faturas já lançadas somam <b>${R(seg)}</b>, ${R(r.total-seg)} a menos que neste.`);
+if(juros.length)dicas.push(`<b>${R(sum(juros.map(i=>i.v)))}</b> em juros, multa e IOF neste mês. Pagar a fatura inteira no vencimento evita esse custo.`);
+if(acaba.length)dicas.push(`<b>${acaba.length} parcelas</b> terminam neste mês, somando <b>${R(sum(acaba.map(i=>i.v)))}</b> (de todas as pessoas; a sua parte é ${R(sum(acaba.filter(i=>i.p===EU).map(i=>i.v)))}).`);
+if(temOrc&&r.saldo<0)dicas.push(`Faltam <b>${R(-r.saldo)}</b> para fechar o mês.`);
+const semDesc=r.it.filter(i=>!i.d).length;if(semDesc)dicas.push(`${semDesc} compras estão sem descrição. Preencha em Cartões para ver onde o dinheiro vai.`);
+return`<div class="g">${kpi('Receitas',temOrc?R(r.rec):'—')}${kpi('Contas e reserva',temOrc?R(r.desp):'—')}${kpi('Minha fatura',R(r.cartao),'',r.o.cartao!=null?'valor informado por você':'soma das suas compras')}${kpi('Sobra no mês',temOrc?R(r.saldo):'—',r.saldo<0?'bad':'good',temOrc?'':'lance as receitas deste mês')}</div>
+<div class="g">${kpi('Faturas de todos',R(r.total))}${kpi('Parte dos outros',R(outros),'','compras de outras pessoas nos cartões')}</div>
+${dicas.length?`<div class="card"><h2>Onde olhar</h2><ul>${dicas.map(d=>`<li>${d}</li>`).join('')}</ul></div>`:''}
+<div class="card"><h2>Por pessoa</h2>${barras(PESSOAS.map(p=>[p,sum(r.it.filter(i=>i.p===p).map(i=>i.v))]))}</div>
+<div class="card"><h2>Por cartão</h2>${barras(cartoes().map(([k,c])=>[c.nome,sum(r.it.filter(i=>i.cid===k).map(i=>i.v))]).filter(x=>x[1]))}</div>
+<div class="card"><h2>Parcelas já comprometidas, 12 meses</h2><select id="filtro">${opt(['',...PESSOAS],filtro,'Todas as pessoas')}</select>${barras(prox)}<div class="mu">Só o que já está lançado; compras novas entram por cima.</div></div>`},
+cartoes(){const r=resumo(mes),ks=cartoes();return`<div class="card"><h2>Nova compra</h2><form id="compra" class="f">
+<label>Descrição<input name="d" required></label><label>Cartão<select name="c">${ks.map(([k,c])=>`<option value="${esc(k)}">${esc(c.nome)}</option>`).join('')}</select></label><label>De quem<select name="p">${opt(PESSOAS,EU)}</select></label>
+<label>Valor da parcela<input name="v" inputmode="decimal" required></label><label>Nº de parcelas<input name="n" type="number" min="1" max="99" value="1"></label><label>Primeira fatura<input name="m" type="month" value="${mes}" required></label><label>Repete todo mês?<select name="fixo"><option value="">Não</option><option value="1">Sim (assinatura)</option></select></label><button class="p">Adicionar</button></form></div>
+<select id="filtro">${opt(['',...PESSOAS],filtro,'Todas as pessoas')}</select>
+${ks.map(([k,c])=>{const l=r.it.filter(i=>i.cid===k&&(!filtro||i.p===filtro));if(!l.length)return'';return`<details class="card" data-k="${esc(k)}" ${abertos.has(k)?'open':''}><summary>${esc(c.nome)} · ${R(sum(l.map(i=>i.v)))} · ${l.length} itens</summary><div class="sc"><table style="min-width:460px"><tr><th style="min-width:140px">Descrição</th><th class="n">Parcela</th><th class="n">Faltam</th><th>Quem</th><th></th></tr>
+${l.map(i=>`<tr data-c="${esc(k)}" data-i="${esc(i.id)}"><td><input data-e="d" value="${esc(i.d)}" placeholder="sem descrição"></td><td style="min-width:90px"><input class="n" data-e="v" inputmode="decimal" value="${dec(i.v)}"></td><td class="n">${i.fixo?'todo mês':i.rest}</td><td style="min-width:100px"><select data-e="p">${opt(PESSOAS,i.p)}</select></td><td><button data-del="item" aria-label="Excluir">×</button></td></tr>`).join('')}</table></div></details>`}).join('')}`},
+orc(){const r=resumo(mes),vazio=!Object.keys(r.o.rec).length&&!Object.keys(r.o.desp).length;
+const bloco=(t,key,tot)=>`<div class="card"><h2>${t} · ${R(tot)}</h2><table>${Object.entries(r.o[key]).map(([id,x])=>`<tr data-o="${key}" data-i="${esc(id)}"><td><input data-e="d" value="${esc(x.d)}"></td><td style="width:120px"><input class="n" data-e="v" inputmode="decimal" value="${dec(x.v)}"></td><td style="width:40px"><button data-del="orc" aria-label="Excluir">×</button></td></tr>`).join('')}</table>
+<form class="f" data-add="${key}" style="margin-top:8px"><label>Descrição<input name="d" required></label><label>Valor<input name="v" inputmode="decimal" required></label><button class="p">Adicionar</button></form></div>`;
+return`${vazio?'<div class="card">Este mês está vazio. <button class="p" id="copiar">Copiar do mês anterior</button></div>':''}${bloco('Receitas','rec',r.rec)}${bloco('Contas, despesas e reserva','desp',r.desp)}
+<div class="card"><h2>Minha fatura do cartão</h2><label>Valor que vou pagar (vazio = soma das compras de ${EU}: ${R(r.meu)})<input id="cartaoVal" inputmode="decimal" value="${dec(r.o.cartao)}"></label></div>`},
+btc(){const b=D.btc;if(!b)return'';const ap=Object.entries(b.aportes).sort((a,c)=>a[1].data.localeCompare(c[1].data)),tot=sum(ap.map(a=>a[1].v));
+const campo=(k,t)=>`<label>${t}<input data-btc="${k}" inputmode="decimal" value="${dec(b[k])}"></label>`;
+return`<div id="vivo">${btcTopo()}</div>
+${printCard()}
+<div class="card"><h2>Posição atual (atualize com os números da plataforma)</h2><div class="f">${campo('garantia','Garantia (R$)')}${campo('divida','Dívida total (R$)')}${campo('preco','BTC na data da posição (US$)')}${campo('alvo','Preço-alvo (US$)')}${campo('limite','Limite de liquidação (%)')}<label>Data da posição<input type="date" data-btc="dataPos" value="${esc(b.dataPos)}"></label></div></div>
+<div class="card"><h2>Aportes · ${R(tot)}</h2><div class="sc"><table><tr><th>Data</th><th class="n">R$</th><th class="n">BTC (US$)</th><th>Obs.</th><th></th></tr>${ap.map(([id,a])=>`<tr data-i="${esc(id)}"><td>${esc(a.data.split('-').reverse().join('/'))}</td><td class="n">${R(a.v)}</td><td class="n">${a.preco?a.preco.toLocaleString('pt-BR'):'—'}</td><td>${esc(a.obs)}</td><td><button data-del="ap" aria-label="Excluir">×</button></td></tr>`).join('')}</table></div>
+<form class="f" id="aporte" style="margin-top:8px"><label>Data<input name="data" type="date" required></label><label>Valor (R$)<input name="v" inputmode="decimal" required></label><label>Preço do BTC (US$)<input name="preco" inputmode="decimal"></label><label>Obs.<input name="obs"></label><button class="p">Adicionar aporte</button></form></div>`},
+inv(){const v=D.inv;if(!v)return'';const tot=sum(Object.values(v.itens).map(x=>x.v)),r=resumo(mes),gasto=r.desp+r.cartao-sum(Object.values(r.o.desp).filter(x=>/^reserva/i.test(x.d)).map(x=>x.v));
+return`<div class="g">${kpi('Guardado',R(tot))}${kpi('Cobre',Object.keys(r.o.desp).length&&gasto>0?(tot/gasto).toFixed(1).replace('.',',')+' meses':'—','','dos gastos deste mês')}${kpi('Meta',v.meta?Math.round(tot/v.meta*100)+'%':'—','',v.meta?'faltam '+R(Math.max(0,v.meta-tot)):'defina abaixo')}</div>
+<div class="card"><h2>Onde está guardado</h2><table>${Object.entries(v.itens).map(([id,x])=>`<tr data-v="1" data-i="${esc(id)}"><td><input data-e="d" value="${esc(x.d)}"></td><td style="width:120px"><input class="n" data-e="v" inputmode="decimal" value="${dec(x.v)}"></td><td style="width:40px"><button data-del="inv" aria-label="Excluir">×</button></td></tr>`).join('')}</table>
+<form class="f" id="novoinv" style="margin-top:8px"><label>Onde<input name="d" required></label><label>Valor<input name="v" inputmode="decimal" required></label><button class="p">Adicionar</button></form></div>
+<div class="card"><label>Meta de reserva (R$)<input id="meta" inputmode="decimal" value="${dec(v.meta)}"></label></div>`}};
+let vivo=null,erroVivo='';
+const pc=v=>v.toFixed(1).replace('.',',')+'%';
+function btcTopo(){const b=D.btc,tot=sum(Object.values(b.aportes).map(a=>a.v)),p=vivo?.preco,gar=p&&b.preco?b.garantia*p/b.preco:b.garantia,liq=gar-b.divida,bolso=tot-b.divida,ltv=gar?b.divida/gar:0,L=b.limite/100,alvo=b.preco?b.garantia*b.alvo/b.preco:0;
+const risco=!gar?'':L?(ltv>=L?'Dívida já no limite de liquidação.':`O BTC pode cair ${pc((1-ltv/L)*100)} até atingir o limite de ${dec(b.limite)}%${p?` (perto de US$ ${Math.round(p*ltv/L).toLocaleString('pt-BR')})`:''}.`):`Uma queda de ${pc((1-ltv)*100)} iguala a garantia à dívida. A liquidação costuma vir antes: informe o limite da sua plataforma abaixo.`;
+const topo=p?`<div class="card"><div class="mu">Bitcoin agora (CoinGecko)</div><div class="k">US$ ${p.toLocaleString('pt-BR')} <span class="${vivo.var24<0?'bad':'good'}" style="font-size:14px">${vivo.var24==null?'':(vivo.var24>=0?'+':'')+pc(vivo.var24)+' em 24h'}</span></div><div class="mu">Atualizado às ${new Date(vivo.em).toLocaleTimeString('pt-BR')}${erroVivo?' · '+esc(erroVivo):''}. Garantia estimada: ${R(gar)}.</div></div>`:`<div class="card mu">${esc(erroVivo||'Buscando o preço do Bitcoin…')} Os valores abaixo são os da data da posição.</div>`;
+return topo+`<div class="g">${kpi('Saiu do meu bolso',R(bolso),'','aportes menos o valor da dívida')}${kpi('Se sacar hoje',R(liq),'',(liq>=bolso?'ganho de ':'perda de ')+R(Math.abs(liq-bolso)))}${kpi('Se o BTC for a US$ '+(b.alvo||0).toLocaleString('pt-BR'),R(alvo-b.divida),'','antes de taxas e juros')}${kpi('Dívida / garantia',pc(ltv*100),ltv>.6?'bad':'')}</div><div class="card ${ltv>.6?'bad':''}">${risco}</div>`}
+function pintaVivo(){const e=$('#vivo');if(e&&D.btc)e.innerHTML=btcTopo()}
+async function precoAoVivo(){try{const r=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,brl&include_24hr_change=true',{signal:AbortSignal.timeout(15000)});if(!r.ok)throw 0;const c=(await r.json()).bitcoin;if(!(c.usd>0&&c.brl>0))throw 0;vivo={preco:c.usd,var24:c.usd_24h_change,dolar:c.brl/c.usd,em:Date.now()};erroVivo=''}catch{erroVivo='Não consegui atualizar o preço agora.'}pintaVivo()}
+let end='',pos=null,avisoCarteira='',lendo=false;
+try{end=localStorage.getItem('end')||''}catch{}
+function printCard(){return`<div class="card"><h2>Carteira (somente leitura)</h2><div class="mu">Só o endereço público. Nunca digite a frase de recuperação nem a chave privada.</div>
+<p><input id="end" value="${esc(end)}" placeholder="Endereço 0x…" autocomplete="off" spellcheck="false" style="width:100%"></p><p><button class="p" id="atualizar">Atualizar agora</button></p><div id="cart">${textoCarteira()}</div></div>`}
+function textoCarteira(){if(avisoCarteira)return`<p class="bad">${esc(avisoCarteira)}</p>`;if(!pos)return'';const{col,div,hf,qtd}=pos;
+return`<p class="${hf!=null&&hf<1.3?'bad':''}"><b>Fator de saúde: ${hf==null?'sem dívida':hf.toFixed(2).replace('.',',')}</b></p><p class="mu">Garantia US$ ${col.toLocaleString('pt-BR')} (${dec(qtd)} WBTC) · Dívida US$ ${div.toLocaleString('pt-BR')} · lido às ${new Date(pos.em).toLocaleTimeString('pt-BR')}</p>`}
+async function rpc(to,data){const r=await fetch('https://arb1.arbitrum.io/rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_call',params:[{to,data},'latest']}),signal:AbortSignal.timeout(15000)});const j=await r.json();if(!r.ok||j.error||!(j.result?.length>2))throw 0;return j.result}
+function mostraCarteira(){const e=$('#cart');if(e)e.innerHTML=textoCarteira()}
+async function lerCarteira(){if(!end||lendo)return;lendo=true;const c=end;
+try{const a=c.slice(2).toLowerCase().padStart(64,'0'),[r,b]=await Promise.all([rpc('0x794a61358D6845594F94dc1DB02A252b5b4814aD','0xbf92857c'+a),rpc('0x078f358208685046a11C85e8ad32895DED33A249','0x70a08231'+a)]);
+if(c!==end)return;const w=(h,i)=>BigInt('0x'+h.slice(2+i*64,66+i*64)),col=Number(w(r,0))/1e8,div=Number(w(r,1))/1e8;
+pos={col,div,hf:div>0?Number(w(r,5)/10n**14n)/1e4:null,qtd:Number(w(b,0))/1e8,em:Date.now()};avisoCarteira='';aplica()}
+catch{avisoCarteira='Não consegui ler a carteira agora. Os valores salvos continuam abaixo.'}
+finally{lendo=false;mostraCarteira()}}
+function aplica(){const{col,div,hf,qtd}=pos;if(!D.btc||!vivo||!(col>0&&qtd>0))return;const c=v=>Math.round(v*100)/100;
+Object.assign(D.btc,{garantia:c(col*vivo.dolar),divida:c(div*vivo.dolar),preco:Math.round(col/qtd),dataPos:new Date().toLocaleDateString('en-CA')});if(div>0&&hf>0)D.btc.limite=Math.round(hf*div/col*1000)/10;
+db.doc('fin/btc').set(D.btc);const a=document.activeElement;if(tab==='btc'&&!a?.matches('#view input,#view select'))render()}
+async function atualizar(){const v=($('#end')?.value??end).trim();if(!/^0x[0-9a-fA-F]{40}$/.test(v)){avisoCarteira='Endereço inválido: 0x seguido de 40 caracteres.';mostraCarteira();return}
+if(v!==end){pos=null;end=v;try{localStorage.setItem('end',v)}catch{}}await precoAoVivo();await lerCarteira()}
+function opt(l,sel,vazio){return l.map(x=>`<option value="${esc(x)}" ${x===sel?'selected':''}>${esc(x||vazio)}</option>`).join('')}
+const abertos=new Set();
+function render(){$('#mes').value=mes;$('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${t}</button>`).join('');$('#view').innerHTML=V[tab]()}
+$('#mes').onchange=e=>{if(e.target.value){mes=e.target.value;render()}};
+$('#prev').onclick=()=>{mes=ym(idx(mes)-1);render()};$('#next').onclick=()=>{mes=ym(idx(mes)+1);render()};
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)e.target.open?abertos.add(k):abertos.delete(k)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.id==='atualizar'){atualizar();return}
+if(b.id==='baixar'){baixar();return}
+if(b.dataset.tab){tab=b.dataset.tab;render();return}
+if(b.id==='copiar'){const a=orc(ym(idx(mes)-1));if(!Object.keys(a.rec).length&&!Object.keys(a.desp).length){$('#msg').textContent='O mês anterior também está vazio.';return}const m=mesOrc();m.rec=structuredClone(a.rec);m.desp=structuredClone(a.desp);salvar('orc');return}
+const k=b.dataset.del;if(!k)return;
+if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Excluir?';setTimeout(()=>{delete b.dataset.ok;b.textContent='×'},3000);return}
+const tr=b.closest('tr'),id=tr.dataset.i;
+if(k==='item'){const c=D[tr.dataset.c],i=c.itens[id];if(i.fixo&&mes>i.m)i.fim=ym(idx(mes)-1);else delete c.itens[id];salvar(tr.dataset.c)}
+if(k==='orc'){delete mesOrc()[tr.dataset.o][id];salvar('orc')}
+if(k==='ap'){delete D.btc.aportes[id];salvar('btc')}
+if(k==='inv'){delete D.inv.itens[id];salvar('inv')}});
+document.addEventListener('change',e=>{const t=e.target,tr=t.closest('tr');
+if(t.id==='importar'){if(t.files[0])importar(t.files[0]);return}
+if(t.id==='end')return;
+if(t.id==='filtro'){filtro=t.value;render();return}
+if(t.id==='cartaoVal'){const m=mesOrc();if(t.value.trim()==='')delete m.cartao;else m.cartao=num(t.value);salvar('orc');return}
+if(t.id==='meta'){D.inv.meta=num(t.value)||null;salvar('inv');return}
+if(t.dataset.btc){const k=t.dataset.btc;D.btc[k]=k==='dataPos'?t.value:(num(t.value)||null);if(k==='garantia'&&vivo){D.btc.preco=vivo.preco;D.btc.dataPos=new Date().toLocaleDateString('en-CA')}salvar('btc');return}
+if(t.dataset.e&&tr){const k=t.dataset.e,v=k==='v'?num(t.value):t.value,id=tr.dataset.i,doc=tr.dataset.c||(tr.dataset.o?'orc':'inv');const alvo=tr.dataset.c?D[doc].itens[id]:tr.dataset.o?mesOrc()[tr.dataset.o][id]:D.inv.itens[id];alvo[k]=v;salvar(doc)}});
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,x=Object.fromEntries(new FormData(f));
+if(f.id==='compra'){const n=Math.max(1,parseInt(x.n)||1);D[x.c].itens[uid()]={d:x.d,p:x.p,v:num(x.v),r:n-1,m:x.m,...(x.fixo?{fixo:true}:{})};abertos.add(x.c);salvar(x.c)}
+else if(f.dataset.add){mesOrc()[f.dataset.add][uid()]={d:x.d,v:num(x.v)};salvar('orc')}
+else if(f.id==='aporte'){D.btc.aportes[uid()]={data:x.data,v:num(x.v),preco:num(x.preco)||null,obs:x.obs};salvar('btc')}
+else if(f.id==='novoinv'){D.inv.itens[uid()]={d:x.d,v:num(x.v)};salvar('inv')}});
+const CHAVE='dados';
+const ler=()=>{try{return JSON.parse(localStorage.getItem(CHAVE))||{}}catch{return{}}};
+db={doc:p=>({set:async v=>{const d=ler();d[p.split('/')[1]]=v;localStorage.setItem(CHAVE,JSON.stringify(d))}})};
+function carrega(){D=ler();PESSOAS=D.cfg?.pessoas||['Eu'];EU=D.cfg?.eu||PESSOAS[0];const vazio=!D.btc;$('#msg').textContent=vazio?'Importe seu arquivo de backup no fim da página para começar.':'';$('#nav').hidden=$('#view').hidden=vazio;if(!vazio)render()}
+async function importar(f){try{const b=JSON.parse(await f.text());if(b.app!=='painel'||!b.dados?.btc?.aportes||!b.dados.cfg?.pessoas)throw 0;localStorage.setItem(CHAVE,JSON.stringify(b.dados));carrega();if(end)atualizar()}catch{$('#msg').textContent='Não consegui importar esse arquivo.'}$('#importar').value=''}
+function baixar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'painel',dados:ler()})],{type:'application/json'}));a.download='painel-backup.json';a.click();URL.revokeObjectURL(a.href)}
+carrega();precoAoVivo().then(lerCarteira);
+setInterval(()=>{if(!document.hidden)precoAoVivo().then(lerCarteira)},60000);
 </script></body></html>
