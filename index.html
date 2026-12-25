@@ -59,7 +59,7 @@ ${dicas.length?`<div class="card"><h2>Onde olhar</h2><ul>${dicas.map(d=>`<li>${d
 <div class="card"><h2>Por pessoa</h2>${barras(PESSOAS.map(p=>[p,sum(r.it.filter(i=>i.p===p).map(i=>i.v))]))}</div>
 <div class="card"><h2>Por cartão</h2>${barras(cartoes().map(([k,c])=>[c.nome,sum(r.it.filter(i=>i.cid===k).map(i=>i.v))]).filter(x=>x[1]))}</div>
 <div class="card"><h2>Parcelas já comprometidas, 12 meses</h2><select id="filtro">${opt(['',...PESSOAS],filtro,'Todas as pessoas')}</select>${barras(prox)}<div class="mu">Só o que já está lançado; compras novas entram por cima.</div></div>`},
-cartoes(){const r=resumo(mes),ks=cartoes();return`<div class="card"><h2>Nova compra</h2><form id="compra" class="f">
+cartoes(){const r=resumo(mes),ks=cartoes();return`${cardImport(ks)}<div class="card"><h2>Nova compra</h2><form id="compra" class="f">
 <label>Descrição<input name="d" required></label><label>Cartão<select name="c">${ks.map(([k,c])=>`<option value="${esc(k)}">${esc(c.nome)}</option>`).join('')}</select></label><label>De quem<select name="p">${opt(PESSOAS,EU)}</select></label>
 <label>Valor da parcela<input name="v" inputmode="decimal" required></label><label>Nº de parcelas<input name="n" type="number" min="1" max="99" value="1"></label><label>Primeira fatura<input name="m" type="month" value="${mes}" required></label><label>Repete todo mês?<select name="fixo"><option value="">Não</option><option value="1">Sim (assinatura)</option></select></label><button class="p">Adicionar</button></form></div>
 <select id="filtro">${opt(['',...PESSOAS],filtro,'Todas as pessoas')}</select>
@@ -127,6 +127,26 @@ return`${nega?'<p class="bad"><b>A plataforma deve recusar este empréstimo: pas
 <p class="mu">Estimativa: 1 USDC = US$ 1, sem taxas de troca, rede, juros ou multa de liquidação.</p>`}
 function pintaSim(){const e=$('#sim');if(e&&D.btc)e.innerHTML=textoSim()}
 document.addEventListener('input',e=>{const k=e.target.dataset?.sim;if(k){sim[k]=e.target.value;pintaSim()}});
+let imp=null,avisoImp='';const impSel={};
+const limpo=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function valorDe(s){s=String(s).replace(/[R$\s\u00a0"]/g,'');const neg=/^\(.*\)$/.test(s)||s.includes('-');s=s.replace(/[()+-]/g,'');if(s.lastIndexOf(',')>s.lastIndexOf('.'))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');const n=Number(s);return s&&isFinite(n)?(neg?-n:n):null}
+function linhasCsv(t){const prim=t.split('\n').find(l=>/valor|amount/i.test(l))||t.split('\n')[0],sep=[';','\t',','].sort((a,b)=>prim.split(b).length-prim.split(a).length)[0],out=[];let lin=[],c='',q=false;
+for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===sep){lin.push(c);c=''}else if(ch==='\n'){lin.push(c);out.push(lin);lin=[];c=''}else if(ch!=='\r')c+=ch}
+if(c||lin.length){lin.push(c);out.push(lin)}return out}
+function lancamentos(t){let l=[];
+if(/<STMTTRN>/i.test(t)){for(const b of t.split(/<STMTTRN>/i).slice(1)){const tag=n=>(new RegExp('<'+n+'>([^<\\r\\n]*)','i').exec(b)||[])[1]?.trim()||'';const v=valorDe(tag('TRNAMT'));if(v!=null)l.push({d:(tag('MEMO')||tag('NAME')).replace(/&amp;/g,'&'),v:-v,tipo:''})}}
+else{const r=linhasCsv(t),h=r.findIndex(x=>x.some(c=>/^(valor|amount|value)/.test(limpo(c))));if(h<0)return null;const cab=r[h].map(limpo),col=re=>cab.findIndex(c=>re.test(c)),iv=cab.findIndex(c=>/^(valor|amount|value)/.test(c)&&!/us\$|dolar/.test(c)),id=col(/^(title|descri|lancamento|historico|estabelecimento|memo|nome)/),it=col(/^tipo/);if(iv<0||id<0)return null;
+for(const x of r.slice(h+1)){const v=valorDe(x[iv]??'');if(v!=null&&x[id])l.push({d:x[id].trim(),v,tipo:it<0?'':x[it]||''})}
+if(l.filter(a=>a.v<0).length>l.length/2)l.forEach(a=>a.v=-a.v)}
+return l.filter(a=>a.v&&!/pagamento (recebido|de fatura|efetuado|fatura)|pagto|pgto|pagamento on/.test(limpo(a.d))).map(a=>{const m=/parcela\s*(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})/i.exec(a.d+' '+a.tipo)||/(?:^|\s|\()(\d{2})\/(\d{2})\)?\s*$/.exec(a.d);let n=1,tot=1;if(m&&+m[2]>=2&&+m[1]>=1&&+m[1]<=+m[2]){n=+m[1];tot=+m[2]}
+const d=tot>1?a.d.replace(/\s*[-–]?\s*\(?(?:parcela\s*)?\d{1,2}\s*(?:\/|de)\s*\d{1,2}\)?/i,'').trim()||a.d:a.d;return{d,v:Math.round(a.v*100)/100,r:tot-n}})}
+function compara(){const livres=itens(imp.mes).filter(i=>i.cid===imp.cid);for(const a of imp.l){let k=livres.findIndex(i=>Math.abs(i.v-a.v)<.005&&limpo(i.d)===limpo(a.d));if(k<0)k=livres.findIndex(i=>Math.abs(i.v-a.v)<.005);const e=k<0?null:livres.splice(k,1)[0];a.id=e?.id||null;a.acao=!e?'nova':e.d?'ja':'desc';a.marca=a.acao!=='ja'}}
+async function lerFatura(f){avisoImp='';imp=null;try{const buf=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{t=new TextDecoder('windows-1252').decode(buf)}
+const l=lancamentos(t.replace(/^\ufeff/,''));if(!l||!l.length)avisoImp='Não encontrei compras nesse arquivo. Envie a fatura em CSV ou OFX.';else{imp={cid:$('#impcartao').value,mes:$('#impmes').value||mes,l:l.map(a=>({...a,p:EU}))};compara()}}catch{avisoImp='Não consegui ler o arquivo.'}render()}
+function cardImport(ks){const n=a=>imp.l.filter(x=>x.acao===a).length;
+return`<div class="card"><h2>Importar fatura (CSV ou OFX)</h2><div class="mu" style="margin-bottom:8px">O arquivo é lido só neste aparelho. Nada é gravado antes de você confirmar.</div><div class="f"><label>Cartão<select id="impcartao">${ks.map(([k,c])=>`<option value="${esc(k)}" ${impSel.cid===k?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></label><label>Mês da fatura<input type="month" id="impmes" value="${impSel.mes||mes}"></label><label>Arquivo<input type="file" id="fatura" accept=".csv,.ofx,.txt,text/csv"></label></div>${avisoImp?`<p class="${/^Pronto/.test(avisoImp)?'good':'bad'}">${esc(avisoImp)}</p>`:''}
+${imp?`<p><b>${n('nova')}</b> novas · <b>${n('desc')}</b> sem descrição que serão preenchidas · <b>${n('ja')}</b> já lançadas. Soma do arquivo: <b>${R(sum(imp.l.map(a=>a.v)))}</b></p><div class="sc" style="max-height:420px;overflow:auto"><table style="min-width:520px"><tr><th></th><th>Descrição</th><th class="n">Valor</th><th class="n">Faltam</th><th>Quem</th><th>Ação</th></tr>${imp.l.map((a,i)=>`<tr><td><input type="checkbox" data-imp="${i}" ${a.marca?'checked':''} ${a.acao==='ja'?'disabled':''}></td><td>${esc(a.d)}</td><td class="n">${R(a.v)}</td><td class="n">${a.r}</td><td style="min-width:100px">${a.acao==='nova'?`<select data-impq="${i}">${opt(PESSOAS,a.p)}</select>`:'—'}</td><td>${a.acao==='nova'?'Nova':a.acao==='desc'?'Preencher':'Já existe'}</td></tr>`).join('')}</table></div><p><button class="p" id="impok">Confirmar importação</button> <button id="impnao">Cancelar</button></p>`:''}</div>`}
+function confirmaFatura(){const c=D[imp.cid];let novas=0,desc=0;for(const a of imp.l){if(!a.marca)continue;if(a.acao==='nova'){c.itens[uid()]={d:a.d,p:a.p,v:a.v,r:a.r,m:imp.mes};novas++}else if(a.acao==='desc'&&c.itens[a.id]){c.itens[a.id].d=a.d;desc++}}const id=imp.cid;abertos.add(id);mes=imp.mes;imp=null;avisoImp=`Pronto: ${novas} compras novas e ${desc} descrições preenchidas.`;salvar(id)}
 function opt(l,sel,vazio){return l.map(x=>`<option value="${esc(x)}" ${x===sel?'selected':''}>${esc(x||vazio)}</option>`).join('')}
 const abertos=new Set();
 function render(){$('#mes').value=mes;$('#nav').innerHTML=Object.entries(TABS).map(([k,t])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${t}</button>`).join('');$('#view').innerHTML=V[tab]()}
@@ -136,6 +156,8 @@ document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)e.target
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 if(b.id==='atualizar'){atualizar();return}
 if(b.id==='baixar'||b.id==='baixar2'){baixar();return}
+if(b.id==='impok'){confirmaFatura();return}
+if(b.id==='impnao'){imp=null;avisoImp='';render();return}
 if(b.dataset.tab){tab=b.dataset.tab;render();return}
 if(b.id==='copiar'){const a=orc(ym(idx(mes)-1));if(!Object.keys(a.rec).length&&!Object.keys(a.desp).length){$('#msg').textContent='O mês anterior também está vazio.';return}const m=mesOrc();m.rec=structuredClone(a.rec);m.desp=structuredClone(a.desp);salvar('orc');return}
 const k=b.dataset.del;if(!k)return;
@@ -149,6 +171,10 @@ if(k==='inv'){delete D.inv.itens[id];salvar('inv')}});
 document.addEventListener('change',e=>{const t=e.target,tr=t.closest('tr');
 if(t.id==='importar'){if(t.files[0])importar(t.files[0]);return}
 if(t.id==='end')return;
+if(t.id==='fatura'){if(t.files[0])lerFatura(t.files[0]);return}
+if(t.dataset.imp!==undefined){imp.l[t.dataset.imp].marca=t.checked;return}
+if(t.dataset.impq!==undefined){imp.l[t.dataset.impq].p=t.value;return}
+if(t.id==='impcartao'||t.id==='impmes'){impSel.cid=$('#impcartao').value;impSel.mes=$('#impmes').value;if(imp){imp.cid=$('#impcartao').value;imp.mes=$('#impmes').value||mes;compara();render()}return}
 if(t.id==='filtro'){filtro=t.value;render();return}
 if(t.id==='cartaoVal'){const m=mesOrc();if(t.value.trim()==='')delete m.cartao;else m.cartao=num(t.value);salvar('orc');return}
 if(t.id==='meta'){D.inv.meta=num(t.value)||null;salvar('inv');return}
