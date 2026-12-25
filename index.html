@@ -20,7 +20,7 @@ td input,td select{width:100%;border-color:transparent;background:transparent;pa
 .bar{height:8px;background:var(--ac);border-radius:4px;min-width:2px}summary{cursor:pointer;font-weight:600}
 </style></head><body><main>
 <div class="top"><h1>Painel</h1><div><button id="prev" aria-label="Mês anterior">‹</button> <input type="month" id="mes"> <button id="next" aria-label="Próximo mês">›</button></div></div>
-<nav id="nav"></nav><div id="msg" class="mu">Carregando seus dados…</div><div id="view"></div>
+<nav id="nav"></nav><div id="msg" class="mu">Carregando seus dados…</div><div id="lembrete" class="card" hidden><b class="bad" id="lembtx"></b><div class="mu">Se o navegador for limpo, os dados se perdem.</div><p style="margin:8px 0 0"><button class="p" id="baixar2">Baixar backup agora</button></p></div><div id="view"></div>
 <div class="card" style="margin-top:12px"><h2>Seus dados neste aparelho</h2><div class="mu">Ficam só neste navegador. Guarde um backup de vez em quando.</div><p><button id="baixar">Baixar backup</button></p><label>Importar backup (substitui os dados)<input type="file" id="importar" accept=".json,application/json"></label></div></main>
 <script>
 const $=s=>document.querySelector(s);
@@ -135,7 +135,7 @@ $('#prev').onclick=()=>{mes=ym(idx(mes)-1);render()};$('#next').onclick=()=>{mes
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(k)e.target.open?abertos.add(k):abertos.delete(k)},true);
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 if(b.id==='atualizar'){atualizar();return}
-if(b.id==='baixar'){baixar();return}
+if(b.id==='baixar'||b.id==='baixar2'){baixar();return}
 if(b.dataset.tab){tab=b.dataset.tab;render();return}
 if(b.id==='copiar'){const a=orc(ym(idx(mes)-1));if(!Object.keys(a.rec).length&&!Object.keys(a.desp).length){$('#msg').textContent='O mês anterior também está vazio.';return}const m=mesOrc();m.rec=structuredClone(a.rec);m.desp=structuredClone(a.desp);salvar('orc');return}
 const k=b.dataset.del;if(!k)return;
@@ -163,9 +163,11 @@ else if(f.id==='novoinv'){D.inv.itens[uid()]={d:x.d,v:num(x.v)};salvar('inv')}})
 const CHAVE='dados';
 const ler=()=>{try{return JSON.parse(localStorage.getItem(CHAVE))||{}}catch{return{}}};
 db={doc:p=>({set:async v=>{const d=ler();d[p.split('/')[1]]=v;localStorage.setItem(CHAVE,JSON.stringify(d))}})};
-function carrega(){D=ler();PESSOAS=D.cfg?.pessoas||['Eu'];EU=D.cfg?.eu||PESSOAS[0];const vazio=!D.btc;$('#msg').textContent=vazio?'Importe seu arquivo de backup no fim da página para começar.':'';$('#nav').hidden=$('#view').hidden=vazio;if(!vazio)render()}
-async function importar(f){try{const b=JSON.parse(await f.text());if(b.app!=='painel'||!b.dados?.btc?.aportes||!b.dados.cfg?.pessoas)throw 0;localStorage.setItem(CHAVE,JSON.stringify(b.dados));if(/^0x[0-9a-fA-F]{40}$/.test(b.end)){end=b.end;localStorage.setItem('end',end)}carrega();if(end)atualizar()}catch{$('#msg').textContent='Não consegui importar esse arquivo.'}$('#importar').value=''}
-function baixar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'painel',end,dados:ler()})],{type:'application/json'}));a.download='painel-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function carrega(){D=ler();PESSOAS=D.cfg?.pessoas||['Eu'];EU=D.cfg?.eu||PESSOAS[0];const vazio=!D.btc;$('#msg').textContent=vazio?'Importe seu arquivo de backup no fim da página para começar.':'';$('#nav').hidden=$('#view').hidden=vazio;if(!vazio)render();lembra()}
+async function importar(f){try{const b=JSON.parse(await f.text());if(b.app!=='painel'||!b.dados?.btc?.aportes||!b.dados.cfg?.pessoas)throw 0;localStorage.setItem(CHAVE,JSON.stringify(b.dados));if(/^0x[0-9a-fA-F]{40}$/.test(b.end)){end=b.end;localStorage.setItem('end',end)}carrega();marcaBackup();if(end)atualizar()}catch{$('#msg').textContent='Não consegui importar esse arquivo.'}$('#importar').value=''}
+function baixar(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'painel',end,dados:ler()})],{type:'application/json'}));a.download='painel-backup.json';a.click();URL.revokeObjectURL(a.href);marcaBackup()}
+function marcaBackup(){try{localStorage.setItem('bk',String(Date.now()))}catch{}lembra()}
+function lembra(){let t=0;try{t=Number(localStorage.getItem('bk'))||0}catch{}const dias=Math.floor((Date.now()-t)/864e5),e=$('#lembrete');e.hidden=!D.btc||(t>0&&dias<7);$('#lembtx').textContent=t?'Faz '+dias+' dias que você não baixa um backup.':'Você ainda não baixou um backup neste aparelho.'}
 carrega();precoAoVivo().then(lerCarteira);
 setInterval(()=>{if(!document.hidden)precoAoVivo().then(lerCarteira)},60000);
 </script></body></html>
